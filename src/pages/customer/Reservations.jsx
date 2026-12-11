@@ -1,5 +1,7 @@
-// Table booking form with validation. Bookings are saved in ReservationsContext.
+// Booking form with validation. A normal booking goes to /api/reservations (a table is
+// assigned by the server); a special event goes to /api/events.
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useReservations } from '../../context/ReservationsContext.jsx';
 import { useAuth } from '../../context/AuthContext.jsx';
 import ReservationCard from '../../components/reservations/ReservationCard.jsx';
@@ -17,8 +19,6 @@ const eventTypes = [
 ];
 
 const emptyForm = {
-  name: '',
-  phone: '',
   date: '',
   time: '',
   guests: '2',
@@ -49,14 +49,6 @@ function getCurrentTime() {
 function validate(form) {
   const errors = {};
 
-  if (form.name.trim().length < 2) {
-    errors.name = 'Please enter your name.';
-  }
-
-  if (form.phone.replace(/\D/g, '').length < 10) {
-    errors.phone = 'Please enter a phone number with at least 10 digits.';
-  }
-
   // "YYYY-MM-DD" strings can be compared directly with < and >.
   if (form.date === '') {
     errors.date = 'Please choose a date.';
@@ -81,24 +73,19 @@ function validate(form) {
 }
 
 function Reservations() {
-  const { user } = useAuth();
-  const { reservations, addReservation } = useReservations();
+  const { user, loading } = useAuth();
+  const { reservations, addReservation, cancelReservation } = useReservations();
 
-  // Logged-in customers start with their saved name and phone.
-  const startingForm = {
-    ...emptyForm,
-    name: user ? user.name : '',
-    phone: user ? user.phone : '',
-  };
+  // The API already returns only this customer's bookings.
+  const myReservations = user
+    ? reservations.filter((reservation) => reservation.userId === user.id)
+    : [];
 
-  // Only this customer's reservations (guests see the ones made without logging in).
-  const myReservations = reservations.filter(
-    (reservation) => reservation.userId === (user ? user.id : null)
-  );
-
-  const [form, setForm] = useState(startingForm);
+  const [form, setForm] = useState(emptyForm);
   const [errors, setErrors] = useState({});
+  const [submitting, setSubmitting] = useState(false);
   const [confirmed, setConfirmed] = useState(null);
+  const [message, setMessage] = useState('');
 
   // One handler for every input: the input's name matches a key in the form object.
   const handleChange = (event) => {
@@ -106,7 +93,7 @@ function Reservations() {
     setForm((currentForm) => ({ ...currentForm, [name]: value }));
   };
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
 
     const newErrors = validate(form);
@@ -117,21 +104,59 @@ function Reservations() {
       return;
     }
 
-    const reservation = addReservation({
-      userId: user ? user.id : null,
-      customerName: form.name.trim(),
-      phone: form.phone.trim(),
-      date: form.date,
-      time: form.time,
-      guests: Number(form.guests),
-      eventType: form.eventType,
-      requests: form.requests.trim(),
-    });
+    setSubmitting(true);
 
-    setConfirmed(reservation);
-    setForm(startingForm);
-    setErrors({});
+    try {
+      const reservation = await addReservation({
+        date: form.date,
+        time: form.time,
+        guests: Number(form.guests),
+        eventType: form.eventType,
+        requests: form.requests.trim(),
+      });
+
+      setConfirmed(reservation);
+      setForm(emptyForm);
+      setErrors({});
+    } catch (error) {
+      // 409 = no free table at that time (double booking is blocked by the server)
+      setErrors({ form: error.message });
+    } finally {
+      setSubmitting(false);
+    }
   };
+
+  const handleCancel = async (reservation) => {
+    if (!window.confirm(`Cancel booking #${reservation.id}?`)) return;
+
+    try {
+      await cancelReservation(reservation);
+      setMessage(`Booking #${reservation.id} was cancelled.`);
+    } catch (error) {
+      setMessage(`Could not cancel: ${error.message}`);
+    }
+  };
+
+  if (loading) {
+    return <p className="menu-empty">Loading...</p>;
+  }
+
+  // The API only accepts bookings from logged-in users.
+  if (!user) {
+    return (
+      <section className="reservations-page">
+        <header className="reservations-heading">
+          <h1>Reservations</h1>
+        </header>
+
+        <div className="cart-empty">
+          <p>Please log in to book a table or a special event.</p>
+          <Link to="/login">Login</Link>
+          <Link to="/register">Create an account</Link>
+        </div>
+      </section>
+    );
+  }
 
   // After a successful booking: show the confirmation.
   if (confirmed) {
@@ -172,41 +197,15 @@ function Reservations() {
         onSubmit={handleSubmit}
         noValidate
       >
-        <div className="form-field">
-          <label htmlFor="name">Full name</label>
-          <input
-            id="name"
-            name="name"
-            type="text"
-            value={form.name}
-            onChange={handleChange}
-            aria-invalid={Boolean(errors.name)}
-            aria-describedby={errors.name ? 'name-error' : undefined}
-          />
-          {errors.name && (
-            <p className="form-error" id="name-error">
-              {errors.name}
-            </p>
-          )}
-        </div>
+        {errors.form && (
+          <p className="auth-form-error" role="alert">
+            {errors.form}
+          </p>
+        )}
 
-        <div className="form-field">
-          <label htmlFor="phone">Phone number</label>
-          <input
-            id="phone"
-            name="phone"
-            type="tel"
-            value={form.phone}
-            onChange={handleChange}
-            aria-invalid={Boolean(errors.phone)}
-            aria-describedby={errors.phone ? 'phone-error' : undefined}
-          />
-          {errors.phone && (
-            <p className="form-error" id="phone-error">
-              {errors.phone}
-            </p>
-          )}
-        </div>
+        <p className="account-email">
+          Booking as <strong>{user.name}</strong>
+        </p>
 
         <div className="form-row">
           <div className="form-field">
@@ -295,8 +294,12 @@ function Reservations() {
           />
         </div>
 
-        <button className="checkout-submit" type="submit">
-          Request reservation
+        <button
+          className="checkout-submit"
+          type="submit"
+          disabled={submitting}
+        >
+          {submitting ? 'Sending...' : 'Request reservation'}
         </button>
       </form>
 
@@ -304,12 +307,27 @@ function Reservations() {
         <div className="reservations-history">
           <h2>Your reservations</h2>
 
+          {message && (
+            <p className="admin-message" role="status">
+              {message}
+            </p>
+          )}
+
           <div className="orders-list">
             {myReservations.map((reservation) => (
-              <ReservationCard
-                key={reservation.id}
-                reservation={reservation}
-              />
+              <div className="admin-order" key={reservation.key}>
+                <ReservationCard reservation={reservation} />
+
+                {reservation.status !== 'Cancelled' && (
+                  <button
+                    className="menu-clear"
+                    type="button"
+                    onClick={() => handleCancel(reservation)}
+                  >
+                    Cancel booking
+                  </button>
+                )}
+              </div>
             ))}
           </div>
         </div>

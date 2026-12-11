@@ -8,7 +8,6 @@ const dietaryChoices = [
   { value: 'vegetarian', label: 'Vegetarian' },
   { value: 'vegan', label: 'Vegan' },
   { value: 'gluten-free', label: 'Gluten-free' },
-  { value: 'dairy-free', label: 'Dairy-free' },
 ];
 
 const emptyForm = {
@@ -54,13 +53,14 @@ function Register() {
 
   const [form, setForm] = useState(emptyForm);
   const [errors, setErrors] = useState({});
+  const [submitting, setSubmitting] = useState(false);
 
   const handleChange = (event) => {
-    const { name, value } = event.target;
+  const { name, value } = event.target;
     setForm((currentForm) => ({ ...currentForm, [name]: value }));
   };
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
 
     const newErrors = validate(form);
@@ -70,7 +70,9 @@ function Register() {
       return;
     }
 
-    const result = register(form);
+      setSubmitting(true);
+    const result = await register(form);
+    setSubmitting(false);
 
     // The email may already belong to another account.
     if (!result.ok) {
@@ -205,8 +207,8 @@ function Register() {
           )}
         </div>
 
-        <button className="checkout-submit" type="submit">
-          Create account
+            <button className="checkout-submit" type="submit" disabled={submitting}>
+          {submitting ? 'Creating account...' : 'Create account'}
         </button>
 
         <p className="auth-switch">

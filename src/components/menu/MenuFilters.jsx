@@ -54,7 +54,6 @@ function MenuFilters({
           <option value="vegetarian">Vegetarian</option>
           <option value="vegan">Vegan</option>
           <option value="gluten-free">Gluten-free</option>
-          <option value="dairy-free">Dairy-free</option>
         </select>
       </div>
 

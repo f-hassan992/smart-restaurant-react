@@ -1,13 +1,29 @@
 // Admin orders: monitor incoming orders and update their status.
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useOrders } from '../../context/OrdersContext.jsx';
 import OrderCard from '../../components/orders/OrderCard.jsx';
 
 const statuses = ['Received', 'Preparing', 'Ready', 'Delivered'];
 
 function AdminOrders() {
-  const { orders, updateOrderStatus } = useOrders();
+  const { orders, error, loadOrders, updateOrderStatus } = useOrders();
   const [statusFilter, setStatusFilter] = useState('All');
+  const [message, setMessage] = useState('');
+
+  // Near real time: ask the API for new orders every 10 seconds.
+  useEffect(() => {
+    const timer = setInterval(loadOrders, 10000);
+    return () => clearInterval(timer);
+  }, [loadOrders]);
+
+  const handleStatusChange = async (order, status) => {
+    try {
+      await updateOrderStatus(order.id, status);
+      setMessage(`Order #${order.id} is now ${status}.`);
+    } catch (err) {
+      setMessage(`Could not update order #${order.id}: ${err.message}`);
+    }
+  };
 
   const visibleOrders =
     statusFilter === 'All'
@@ -36,6 +52,18 @@ function AdminOrders() {
         </div>
       </header>
 
+      {error && (
+        <p className="auth-form-error" role="alert">
+          Could not load orders: {error}
+        </p>
+      )}
+
+      {message && (
+        <p className="admin-message" role="status">
+          {message}
+        </p>
+      )}
+
       <p className="menu-count" role="status">
         Showing {visibleOrders.length} of {orders.length} orders
       </p>
@@ -61,7 +89,7 @@ function AdminOrders() {
                     id={`status-${order.id}`}
                     value={order.status}
                     onChange={(event) =>
-                      updateOrderStatus(order.id, event.target.value)
+                      handleStatusChange(order, event.target.value)
                     }
                   >
                     {statuses.map((status) => (

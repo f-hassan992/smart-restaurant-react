@@ -24,13 +24,14 @@ function Login() {
 
   const [form, setForm] = useState({ email: '', password: '' });
   const [errors, setErrors] = useState({});
+  const [submitting, setSubmitting] = useState(false);
 
-  const handleChange = (event) => {
+     const handleChange = (event) => {
     const { name, value } = event.target;
     setForm((currentForm) => ({ ...currentForm, [name]: value }));
   };
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
 
     const newErrors = validate(form);
@@ -40,7 +41,9 @@ function Login() {
       return;
     }
 
-    const result = login(form.email, form.password);
+        setSubmitting(true);
+    const result = await login(form.email, form.password);
+    setSubmitting(false);
 
     if (!result.ok) {
       setErrors({ form: result.error });
@@ -106,8 +109,8 @@ function Login() {
           )}
         </div>
 
-        <button className="checkout-submit" type="submit">
-          Login
+             <button className="checkout-submit" type="submit" disabled={submitting}>
+          {submitting ? 'Logging in...' : 'Login'}
         </button>
 
         <p className="auth-switch">

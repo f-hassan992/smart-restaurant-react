@@ -1,52 +1,74 @@
-// Shared menu state. menuData.js only provides the starting items;
-// the admin pages change this list and the customer Menu page reads it.
-import { createContext, useContext, useState } from 'react';
-import { menuItems as initialMenuItems } from '../data/menuData.js';
+// Shared menu state, loaded from the backend (GET /api/menu).
+// The admin functions send the change to the API first, then update the list.
+import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { apiRequest } from '../api/client.js';
+import { tagFromApi, tagsToApi } from '../api/dietary.js';
 
 const MenuContext = createContext(null);
 
+const formatItem = (item) => ({ ...item, dietary: item.dietary.map(tagFromApi) });
+const toApiItem = (details) => ({ ...details, dietary: tagsToApi(details.dietary) });
+
 export function MenuProvider({ children }) {
-  const [menuItems, setMenuItems] = useState(initialMenuItems);
+  const [menuItems, setMenuItems] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
 
-  // Create: the new item gets the next free id.
-  const addMenuItem = (details) => {
-    setMenuItems((currentItems) => {
-      const nextId =
-        currentItems.reduce((max, item) => Math.max(max, item.id), 0) + 1;
+  // GET /api/menu (public). State is set in .then(), after the answer arrives.
+  const loadMenu = useCallback(
+    () =>
+      apiRequest('/menu')
+        .then((data) => {
+          setMenuItems(data.items.map(formatItem));
+          setError('');
+        })
+        .catch((err) => setError(err.message))
+        .finally(() => setLoading(false)),
+    []
+  );
 
-      return [...currentItems, { id: nextId, ...details }];
-    });
-  };
+  useEffect(() => {
+    loadMenu();
+  }, [loadMenu]);
 
-  // Update: only the item with this id gets the new values.
-  const updateMenuItem = (id, changes) => {
+  // Replaces one item in the list with the version the API returned.
+  const replaceItem = (item) => {
     setMenuItems((currentItems) =>
-      currentItems.map((item) =>
-        item.id === id ? { ...item, ...changes } : item
-      )
+      currentItems.map((existing) => (existing.id === item.id ? item : existing))
     );
   };
 
-  // Delete: keep every item except this one.
-  const deleteMenuItem = (id) => {
-    setMenuItems((currentItems) =>
-      currentItems.filter((item) => item.id !== id)
-    );
+  // Create: POST /api/menu (admin)
+  const addMenuItem = async (details) => {
+    const data = await apiRequest('/menu', { method: 'POST', body: toApiItem(details) });
+    setMenuItems((currentItems) => [...currentItems, formatItem(data.item)]);
   };
 
-  // Flips available between true and false.
-  const toggleAvailability = (id) => {
-    setMenuItems((currentItems) =>
-      currentItems.map((item) =>
-        item.id === id ? { ...item, available: !item.available } : item
-      )
-    );
+  // Update: PUT /api/menu/:id (admin)
+  const updateMenuItem = async (id, changes) => {
+    const data = await apiRequest(`/menu/${id}`, { method: 'PUT', body: toApiItem(changes) });
+    replaceItem(formatItem(data.item));
+  };
+
+  // Delete: DELETE /api/menu/:id (admin)
+  const deleteMenuItem = async (id) => {
+    await apiRequest(`/menu/${id}`, { method: 'DELETE' });
+    setMenuItems((currentItems) => currentItems.filter((item) => item.id !== id));
+  };
+
+  // Available <-> sold out: PATCH /api/menu/:id/availability (admin)
+  const toggleAvailability = async (id) => {
+    const data = await apiRequest(`/menu/${id}/availability`, { method: 'PATCH' });
+    replaceItem(formatItem(data.item));
   };
 
   return (
     <MenuContext.Provider
       value={{
         menuItems,
+        loading,
+        error,
+        loadMenu,
         addMenuItem,
         updateMenuItem,
         deleteMenuItem,

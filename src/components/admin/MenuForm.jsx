@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { categories } from '../../data/menuData.js';
 
-const dietaryOptions = ['vegetarian', 'vegan', 'gluten-free', 'dairy-free'];
+const dietaryOptions = ['vegetarian', 'vegan', 'gluten-free'];
 
 // The category list without the "All" filter option.
 const categoryOptions = categories.filter((category) => category !== 'All');

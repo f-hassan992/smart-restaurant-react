@@ -6,7 +6,7 @@ import MenuFilters from '../../components/menu/MenuFilters.jsx';
 import MenuItemCard from '../../components/menu/MenuItemCard.jsx';
 
 function Menu() {
-  const { menuItems } = useMenu();
+  const { menuItems, loading, error } = useMenu();
   const { user } = useAuth();
 
   const [searchText, setSearchText] = useState('');
@@ -65,11 +65,19 @@ function Menu() {
         onClear={clearFilters}
       />
 
+      {loading && <p className="menu-empty">Loading the menu...</p>}
+
+      {error && (
+        <p className="auth-form-error" role="alert">
+          Could not load the menu: {error}
+        </p>
+      )}
+
       <p className="menu-count" role="status">
         Showing {filteredItems.length} of {menuItems.length} dishes
       </p>
 
-            {user && user.dietary && dietary === user.dietary && (
+      {user && user.dietary && dietary === user.dietary && (
         <p className="auth-hint">
           Filtered by your saved preference ({dietary}). Use Clear filters to
           see the full menu.
@@ -83,9 +91,11 @@ function Menu() {
           ))}
         </div>
       ) : (
-        <p className="menu-empty">
-          No dishes match your filters.
-        </p>
+        !loading && (
+          <p className="menu-empty">
+            No dishes match your filters.
+          </p>
+        )
       )}
     </section>
   );

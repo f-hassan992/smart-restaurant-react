@@ -1,4 +1,4 @@
-// Shows one reservation. It reuses the order card styles from Step 4.
+// Shows one reservation or special event. It reuses the order card styles.
 
 // Turns "18:30" into "6:30 PM".
 function formatTime(time) {
@@ -17,10 +17,14 @@ function ReservationCard({ reservation }) {
   return (
     <article className="order-card">
       <div className="order-card-header">
-        <h2>Reservation #{reservation.id}</h2>
-      <span
-        className={`order-status status-${reservation.status.toLowerCase()}`}>{reservation.status}
-     </span>
+        <h2>
+          {reservation.kind === 'event' ? 'Event' : 'Reservation'} #{reservation.id}
+        </h2>
+        <span
+          className={`order-status status-${reservation.status.toLowerCase()}`}
+        >
+          {reservation.status}
+        </span>
       </div>
 
       <p className="order-meta">
@@ -32,6 +36,10 @@ function ReservationCard({ reservation }) {
         {reservation.guests === 1 ? 'guest' : 'guests'} · Booked by{' '}
         {reservation.customerName}
       </p>
+
+      {reservation.tableNumber && (
+        <p className="order-meta">Table {reservation.tableNumber}</p>
+      )}
 
       {reservation.eventType !== 'None' && (
         <p className="order-meta">

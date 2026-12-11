@@ -1,37 +1,87 @@
-// Shared list of placed orders. Customers add orders; the admin updates their status.
-import { createContext, useContext, useState } from 'react';
+// Orders from the backend. Customers get their own orders (GET /api/orders/my),
+// the admin gets every order (GET /api/orders).
+import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { apiRequest } from '../api/client.js';
+import { useAuth } from './AuthContext.jsx';
 
 const OrdersContext = createContext(null);
 
+// Renames the API fields to the names OrderCard already uses.
+function formatOrder(order) {
+  return {
+    ...order,
+    placedAt: order.createdAt,
+    items: order.items.map((item) => ({
+      id: item.menuItemId,
+      name: item.name,
+      price: item.unitPrice,
+      quantity: item.quantity,
+    })),
+  };
+}
+
 export function OrdersProvider({ children }) {
-  const [orders, setOrders] = useState([]);
+  const { user } = useAuth();
+  const [savedOrders, setOrders] = useState([]);
+  // After logout there is no user, so the list is shown as empty.
+  const orders = user ? savedOrders : [];
+  const [error, setError] = useState('');
 
-  // Saves a new order and returns it, so the checkout page can show a confirmation.
-  const placeOrder = (details) => {
-    const newOrder = {
-      id: 1001 + orders.length, // order numbers start at 1001
-      ...details,
-      status: 'Received',
-      placedAt: new Date().toISOString(),
-    };
+  // Runs again whenever the logged-in user changes.
+  const loadOrders = useCallback(() => {
+    if (!user) return Promise.resolve();
 
-    // Newest order goes first in the list.
+    const path = user.role === 'admin' ? '/orders' : '/orders/my';
+
+    return apiRequest(path)
+      .then((data) => {
+        setOrders(data.orders.map(formatOrder));
+        setError('');
+      })
+      .catch((err) => setError(err.message));
+  }, [user]);
+
+  useEffect(() => {
+    loadOrders();
+  }, [loadOrders]);
+
+  // POST /api/orders. The server checks the dishes and calculates the total.
+  const placeOrder = async (details) => {
+    const data = await apiRequest('/orders', {
+      method: 'POST',
+      body: {
+        orderType: details.orderType,
+        customerName: details.customerName,
+        phone: details.phone,
+        address: details.address,
+        items: details.items.map((item) => ({
+          menuItemId: item.id,
+          quantity: item.quantity,
+        })),
+      },
+    });
+
+    const newOrder = formatOrder(data.order);
     setOrders((currentOrders) => [newOrder, ...currentOrders]);
-
     return newOrder;
   };
 
-  // Changes the status of one order (used by the admin Orders page).
-  const updateOrderStatus = (id, status) => {
+  // PUT /api/orders/:id/status (admin)
+  const updateOrderStatus = async (id, status) => {
+    const data = await apiRequest(`/orders/${id}/status`, {
+      method: 'PUT',
+      body: { status },
+    });
+    const updated = formatOrder(data.order);
     setOrders((currentOrders) =>
-      currentOrders.map((order) =>
-        order.id === id ? { ...order, status } : order
-      )
+      currentOrders.map((order) => (order.id === id ? updated : order))
     );
   };
 
   return (
-    <OrdersContext.Provider value={{ orders, placeOrder, updateOrderStatus }}>
+    <OrdersContext.Provider
+      value={{ orders, error, loadOrders, placeOrder, updateOrderStatus }}
+    >
       {children}
     </OrdersContext.Provider>
   );

@@ -1,4 +1,4 @@
-// Account page: shows the logged-in user and lets them save their details and preference.
+// Account page: shows the logged-in user and saves changes with PUT /api/users/profile.
 import { useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext.jsx';
@@ -8,7 +8,6 @@ const dietaryChoices = [
   { value: 'vegetarian', label: 'Vegetarian' },
   { value: 'vegan', label: 'Vegan' },
   { value: 'gluten-free', label: 'Gluten-free' },
-  { value: 'dairy-free', label: 'Dairy-free' },
 ];
 
 function validate(form) {
@@ -25,22 +24,32 @@ function validate(form) {
   return errors;
 }
 
+// Waits for the saved login to be checked, then shows the form.
 function Account() {
-  const { user, updateProfile } = useAuth();
+  const { user, loading } = useAuth();
 
-  // Hooks must run before the early return below.
-  const [form, setForm] = useState({
-    name: user ? user.name : '',
-    phone: user ? user.phone : '',
-    dietary: user ? user.dietary : '',
-  });
-  const [errors, setErrors] = useState({});
-  const [saved, setSaved] = useState(false);
+  if (loading) {
+    return <p className="menu-empty">Loading...</p>;
+  }
 
   // Visitors who are not logged in are sent to the login page.
   if (!user) {
     return <Navigate to="/login" replace />;
   }
+
+  return <AccountForm user={user} />;
+}
+
+function AccountForm({ user }) {
+  const { updateProfile } = useAuth();
+
+  const [form, setForm] = useState({
+    name: user.name,
+    phone: user.phone,
+    dietary: user.dietary,
+  });
+  const [errors, setErrors] = useState({});
+  const [saved, setSaved] = useState(false);
 
   const handleChange = (event) => {
     const { name, value } = event.target;
@@ -48,7 +57,7 @@ function Account() {
     setSaved(false);
   };
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
 
     const newErrors = validate(form);
@@ -59,11 +68,17 @@ function Account() {
       return;
     }
 
-    updateProfile({
+    const result = await updateProfile({
       name: form.name.trim(),
       phone: form.phone.trim(),
       dietary: form.dietary,
     });
+
+    if (!result.ok) {
+      setErrors({ form: result.error });
+      return;
+    }
+
     setSaved(true);
   };
 
@@ -78,6 +93,12 @@ function Account() {
         onSubmit={handleSubmit}
         noValidate
       >
+        {errors.form && (
+          <p className="auth-form-error" role="alert">
+            {errors.form}
+          </p>
+        )}
+
         <p className="account-email">
           Signed in as <strong>{user.email}</strong>
         </p>

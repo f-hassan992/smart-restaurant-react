@@ -1,4 +1,4 @@
-// Checkout form with validation. A valid order is saved in OrdersContext and the cart is cleared.
+// Checkout form with validation. A valid order is sent to POST /api/orders and the cart is cleared.
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useCart } from '../../context/CartContext.jsx';
@@ -11,7 +11,6 @@ const emptyForm = {
   phone: '',
   orderType: 'pickup',
   address: '',
-  notes: '',
 };
 
 // Returns an object with one message for each invalid field.
@@ -45,8 +44,9 @@ function Checkout() {
     name: user ? user.name : '',
     phone: user ? user.phone : '',
   });
-  
+
   const [errors, setErrors] = useState({});
+  const [submitting, setSubmitting] = useState(false);
   const [confirmedOrder, setConfirmedOrder] = useState(null);
 
   // One handler for every input: the input's name matches a key in the form object.
@@ -55,7 +55,7 @@ function Checkout() {
     setForm((currentForm) => ({ ...currentForm, [name]: value }));
   };
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
 
     const newErrors = validate(form);
@@ -66,23 +66,26 @@ function Checkout() {
       return;
     }
 
-    const order = placeOrder({
-      customerName: form.name.trim(),
-      phone: form.phone.trim(),
-      orderType: form.orderType,
-      address: form.orderType === 'delivery' ? form.address.trim() : '',
-      notes: form.notes.trim(),
-      items: cartItems.map(({ id, name, price, quantity }) => ({
-        id,
-        name,
-        price,
-        quantity,
-      })),
-      total: totalPrice,
-    });
+    setSubmitting(true);
 
-    clearCart();
-    setConfirmedOrder(order);
+    try {
+      // The server checks each dish and calculates the total itself.
+      const order = await placeOrder({
+        customerName: form.name.trim(),
+        phone: form.phone.trim(),
+        orderType: form.orderType,
+        address: form.orderType === 'delivery' ? form.address.trim() : '',
+        items: cartItems.map(({ id, quantity }) => ({ id, quantity })),
+      });
+
+      clearCart();
+      setConfirmedOrder(order);
+    } catch (error) {
+      // e.g. a dish became sold out, or the server is not running
+      setErrors({ form: error.message });
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   // 1) After placing the order: show the confirmation.
@@ -124,7 +127,24 @@ function Checkout() {
     );
   }
 
-  // 3) The checkout form.
+  // 3) The API only accepts orders from logged-in users.
+  if (!user) {
+    return (
+      <section className="checkout-page">
+        <header className="checkout-heading">
+          <h1>Checkout</h1>
+        </header>
+
+        <div className="cart-empty">
+          <p>Please log in to place your order. Your cart will be kept.</p>
+          <Link to="/login">Login</Link>
+          <Link to="/register">Create an account</Link>
+        </div>
+      </section>
+    );
+  }
+
+  // 4) The checkout form.
   return (
     <section className="checkout-page">
       <header className="checkout-heading">
@@ -137,6 +157,12 @@ function Checkout() {
           onSubmit={handleSubmit}
           noValidate
         >
+          {errors.form && (
+            <p className="auth-form-error" role="alert">
+              {errors.form}
+            </p>
+          )}
+
           <div className="form-field">
             <label htmlFor="name">Full name</label>
             <input
@@ -222,18 +248,12 @@ function Checkout() {
             </div>
           )}
 
-          <div className="form-field">
-            <label htmlFor="notes">Notes (optional)</label>
-            <textarea
-              id="notes"
-              name="notes"
-              value={form.notes}
-              onChange={handleChange}
-            />
-          </div>
-
-          <button className="checkout-submit" type="submit">
-            Place order
+          <button
+            className="checkout-submit"
+            type="submit"
+            disabled={submitting}
+          >
+            {submitting ? 'Placing order...' : 'Place order'}
           </button>
         </form>
 

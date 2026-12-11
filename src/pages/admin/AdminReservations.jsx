@@ -1,13 +1,30 @@
-// Admin reservations: review bookings and approve or cancel them.
-import { useState } from 'react';
+// Admin reservations: review table bookings and special events, then approve or cancel them.
+import { useEffect, useState } from 'react';
 import { useReservations } from '../../context/ReservationsContext.jsx';
 import ReservationCard from '../../components/reservations/ReservationCard.jsx';
 
 const statuses = ['Pending', 'Approved', 'Cancelled'];
 
 function AdminReservations() {
-  const { reservations, updateReservationStatus } = useReservations();
+  const { reservations, error, loadReservations, updateReservationStatus } =
+    useReservations();
   const [statusFilter, setStatusFilter] = useState('All');
+  const [message, setMessage] = useState('');
+
+  // Near real time: ask the API for new bookings every 10 seconds.
+  useEffect(() => {
+    const timer = setInterval(loadReservations, 10000);
+    return () => clearInterval(timer);
+  }, [loadReservations]);
+
+  const changeStatus = async (reservation, status) => {
+    try {
+      await updateReservationStatus(reservation, status);
+      setMessage(`#${reservation.id} is now ${status}.`);
+    } catch (err) {
+      setMessage(`Could not update #${reservation.id}: ${err.message}`);
+    }
+  };
 
   const visibleReservations =
     statusFilter === 'All'
@@ -22,7 +39,7 @@ function AdminReservations() {
         `Cancel reservation #${reservation.id} for ${reservation.customerName}?`
       )
     ) {
-      updateReservationStatus(reservation.id, 'Cancelled');
+      changeStatus(reservation, 'Cancelled');
     }
   };
 
@@ -48,6 +65,18 @@ function AdminReservations() {
         </div>
       </header>
 
+      {error && (
+        <p className="auth-form-error" role="alert">
+          Could not load reservations: {error}
+        </p>
+      )}
+
+      {message && (
+        <p className="admin-message" role="status">
+          {message}
+        </p>
+      )}
+
       <p className="menu-count" role="status">
         Showing {visibleReservations.length} of {reservations.length}{' '}
         reservations
@@ -62,7 +91,7 @@ function AdminReservations() {
       ) : (
         <div className="orders-list">
           {visibleReservations.map((reservation) => (
-            <div className="admin-order" key={reservation.id}>
+            <div className="admin-order" key={reservation.key}>
               <ReservationCard reservation={reservation} />
 
               <div className="admin-status-control">
@@ -75,9 +104,7 @@ function AdminReservations() {
                     className="admin-primary-button"
                     type="button"
                     disabled={reservation.status === 'Approved'}
-                    onClick={() =>
-                      updateReservationStatus(reservation.id, 'Approved')
-                    }
+                    onClick={() => changeStatus(reservation, 'Approved')}
                   >
                     Approve
                   </button>

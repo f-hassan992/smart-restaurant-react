@@ -35,31 +35,42 @@ function AdminMenu() {
     setEditingItem(null);
   };
 
-  // The same form saves both a new dish and an edited one.
-  const handleSave = (data) => {
-    if (editingItem) {
-      updateMenuItem(editingItem.id, data);
-      setMessage(`"${data.name}" was updated.`);
-    } else {
-      addMenuItem(data);
-      setMessage(`"${data.name}" was added to the menu.`);
+  // Each change is sent to the API; the message shows success or the API error.
+  const handleSave = async (data) => {
+    try {
+      if (editingItem) {
+        await updateMenuItem(editingItem.id, data);
+        setMessage(`"${data.name}" was updated.`);
+      } else {
+        await addMenuItem(data);
+        setMessage(`"${data.name}" was added to the menu.`);
+      }
+      closeForm();
+    } catch (error) {
+      setMessage(`Could not save: ${error.message}`);
     }
-
-    closeForm();
   };
 
-  const handleDelete = (item) => {
-    if (window.confirm(`Delete "${item.name}" from the menu?`)) {
-      deleteMenuItem(item.id);
+  const handleDelete = async (item) => {
+    if (!window.confirm(`Delete "${item.name}" from the menu?`)) return;
+
+    try {
+      await deleteMenuItem(item.id);
       setMessage(`"${item.name}" was deleted.`);
+    } catch (error) {
+      setMessage(`Could not delete: ${error.message}`);
     }
   };
 
-  const handleToggle = (item) => {
-    toggleAvailability(item.id);
-    setMessage(
-      `"${item.name}" is now ${item.available ? 'sold out' : 'available'}.`
-    );
+  const handleToggle = async (item) => {
+    try {
+      await toggleAvailability(item.id);
+      setMessage(
+        `"${item.name}" is now ${item.available ? 'sold out' : 'available'}.`
+      );
+    } catch (error) {
+      setMessage(`Could not change availability: ${error.message}`);
+    }
   };
 
   return (
